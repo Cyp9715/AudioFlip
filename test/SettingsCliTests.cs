@@ -125,6 +125,38 @@ public sealed class SettingsCliTests : IDisposable
         Assert.Empty(Directory.GetFiles(directory, "*.tmp"));
     }
 
+    [Theory]
+    [InlineData("settings.json")]
+    [InlineData("SETTINGS.JSON.BAK")]
+    [InlineData("settings.before-import.json")]
+    public async Task ExportRefusesManagedFilesEvenBeforeTheyExist(string name)
+    {
+        var path = Path.Combine(directory, "settings.json");
+        var storage = new JsonFileStateStorage(path);
+        var cli = new CLI(new TestAudioManager(), storage, new TestNotifications());
+        var destination = Path.Combine(directory, "other", "..", name);
+        await Assert.ThrowsAsync<AudioSwitcherException>(() => cli.RunAsync([destination, "-export"]));
+        Assert.False(Directory.Exists(directory));
+
+        storage.Save(State());
+        storage.Save(State() with { DarkTheme = true });
+        storage.SaveImportBackup(State());
+        var original = File.ReadAllBytes(destination);
+        await Assert.ThrowsAsync<AudioSwitcherException>(() => cli.RunAsync([destination, "-export"]));
+        Assert.Equal(original, File.ReadAllBytes(destination));
+    }
+
+    [Fact]
+    public async Task ExportAllowsSettingsFileNameOutsideTheAppFolder()
+    {
+        var storage = new JsonFileStateStorage(Path.Combine(directory, "settings.json"));
+        storage.Save(State());
+        var destination = Path.Combine(directory, "exports", "settings.json");
+        await new CLI(new TestAudioManager(), storage, new TestNotifications()).RunAsync([destination, "-export"]);
+        var backup = SettingsBackup.Parse(File.ReadAllText(destination));
+        Assert.Equal("Output", backup.Settings.Commands[0].Name);
+    }
+
     [Fact]
     public async Task PipeImportUpdatesHotkeysAndSurvivesARejectedRequest()
     {

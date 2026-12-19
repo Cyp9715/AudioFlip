@@ -7,4 +7,9 @@ public interface IStateStorage
     AudioSwitcherState Load();
     void Save(AudioSwitcherState state);
     void SaveImportBackup(AudioSwitcherState state);
+
+    // In-memory stores have no reserved files.
+    void ValidateExportPath(string destination)
+    {
+    }
 }

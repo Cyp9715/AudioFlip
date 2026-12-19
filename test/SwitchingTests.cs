@@ -20,9 +20,37 @@ public sealed class SwitchingTests
         services.Audio.Devices = [new("A", "First"), new("B", "Disabled"), new("C", "Last")];
         services.Audio.Defaults[AudioDeviceRoleType.Default] = "A";
         services.Audio.States["B"] = AudioDeviceState.Disabled;
-        await services.Switcher.ToggleAsync(AudioDeviceClass.Render, ["A", "missing", "B", "C"], services.Notifications);
+        var result = await services.Switcher.ToggleAsync(AudioDeviceClass.Render, ["A", "missing", "B", "C"], services.Notifications);
+        Assert.True(result.DefaultApplied);
+        Assert.Null(result.Error);
         Assert.Equal("C", services.Audio.Defaults[AudioDeviceRoleType.Default]);
         Assert.DoesNotContain(services.Audio.Changes, x => x.Id == "missing" || x.Id == "B");
+    }
+
+    [Fact]
+    public async Task ExhaustedCycleReportsFailureEvenWithoutNotifications()
+    {
+        var services = new TestServices();
+        services.Audio.Devices = [new("B", "Headset")];
+        services.Audio.States["B"] = AudioDeviceState.Disabled;
+        var result = await services.Switcher.ToggleAsync(AudioDeviceClass.Render, ["missing", "B"], new NoNotificationService());
+        Assert.False(result.DefaultApplied);
+        Assert.Contains("missing", result.Error);
+        Assert.Contains("Headset", result.Error);
+        Assert.Empty(services.Audio.Changes);
+    }
+
+    [Fact]
+    public async Task FallingBackToCurrentDeviceKeepsSkipWarningAndAppliesCommunicationRole()
+    {
+        var services = new TestServices();
+        services.Audio.Devices = [new("A", "Headset")];
+        services.Audio.Defaults[AudioDeviceRoleType.Default] = "A";
+        var result = await services.Switcher.ToggleAsync(AudioDeviceClass.Render, ["A", "missing"], services.Notifications);
+        Assert.True(result.DefaultApplied);
+        Assert.Null(result.Error);
+        Assert.Equal("A", services.Audio.Defaults[AudioDeviceRoleType.Communications]);
+        Assert.Contains("missing", Assert.Single(services.Notifications.Messages));
     }
 
     [Fact]
@@ -31,7 +59,10 @@ public sealed class SwitchingTests
         var services = new TestServices();
         services.Audio.Devices = [new("A", "Headset")];
         services.Audio.FailCommunicationChange = true;
-        await services.Switcher.ToggleAsync(AudioDeviceClass.Render, ["A"], services.Notifications);
+        var result = await services.Switcher.ToggleAsync(AudioDeviceClass.Render, ["A"], services.Notifications);
+        Assert.True(result.DefaultApplied);
+        Assert.Contains("could not be changed", result.Error);
+        Assert.Equal("A", services.Audio.Defaults[AudioDeviceRoleType.Default]);
         Assert.Contains("could not be changed", Assert.Single(services.Notifications.Messages));
     }
 

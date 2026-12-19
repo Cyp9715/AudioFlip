@@ -10,29 +10,40 @@ using System.Threading.Tasks;
 using Windows.Storage;
 using Windows.Storage.Pickers;
 using Windows.Storage.Provider;
+using AppPickers = Microsoft.Windows.Storage.Pickers;
 
 internal sealed class WinSettingsTransfer : ISettingsTransfer
 {
     private readonly Frame frame;
+    private readonly IStateStorage storage;
 
-    public WinSettingsTransfer(Frame frame) => this.frame = frame;
+    public WinSettingsTransfer(Frame frame, IStateStorage storage)
+    {
+        this.frame = frame;
+        this.storage = storage;
+    }
 
     public string? LastPath { get; set; }
 
     public async Task<string?> ExportAsync(string contents, string suggestedFileName)
     {
-        var picker = new FileSavePicker
+        // The Windows App SDK 2 picker returns a path without first creating a
+        // file. Check that path before opening any AudioFlip-managed files.
+        var picker = new AppPickers.FileSavePicker(App.Window.AppWindow.Id)
         {
-            SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
+            SuggestedStartLocation = AppPickers.PickerLocationId.DocumentsLibrary,
             SuggestedFileName = suggestedFileName,
             DefaultFileExtension = ".json",
+            ShowOverwritePrompt = true,
         };
         picker.FileTypeChoices.Add("AudioFlip settings backup", new List<string> { ".json" });
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, MainWindow.SharedHwnd);
-        var file = await picker.PickSaveFileAsync();
-        if (file == null)
+        var selected = await picker.PickSaveFileAsync();
+        if (selected == null)
             return null;
 
+        storage.ValidateExportPath(selected.Path);
+        var folder = await StorageFolder.GetFolderFromPathAsync(Path.GetDirectoryName(selected.Path)!);
+        var file = await folder.CreateFileAsync(Path.GetFileName(selected.Path), CreationCollisionOption.OpenIfExists);
         CachedFileManager.DeferUpdates(file);
         try
         {

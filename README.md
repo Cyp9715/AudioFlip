@@ -21,6 +21,12 @@ AudioFlip is a Windows utility for quickly switching the system default audio de
 
 This is especially useful when moving between gaming, calls, streaming, and work setups where audio output/input devices need to change frequently, and it is particularly helpful for dynamically switching microphone and headset setups in Discord.
 
+## Using AudioFlip with macros
+
+Copy a command from Playback or Recording to cycle through devices in the same order as the saved hotkey. New commands include the full Windows endpoint ID and display name. If a driver replaces the ID, AudioFlip can still match a unique name. Older name and numeric-ID commands remain readable. Copy them again to use full endpoint IDs.
+
+Device commands return a nonzero exit code and report an error if no target can be set. If only the communications device fails, the new default device stays in effect and the command reports the partial failure. Check the error before retrying a cycle, since a retry can advance to the next device.
+
 ## Back up and restore settings
 
 Open **Settings → Export…** to save commands, device selections, hotkeys, and app preferences to an AudioFlip JSON backup. Keep that file on another drive, a USB drive, or a backed-up cloud folder before reinstalling Windows. AudioFlip's local app data and automatic backups can be erased along with Windows.
@@ -44,7 +50,7 @@ Settings shows both commands with the same copy controls as Playback and Recordi
 
 ## Platform and development
 
-AudioFlip uses **WinUI 3**, Windows App SDK 1.7, and .NET 10. The supported OS baseline remains **Windows 11 24H2 (build 26100)**. The app and its MSIX packaging project are separate projects in `AudioFlip.slnx`.
+AudioFlip uses **WinUI 3**, Windows App SDK 2.7.2, and .NET 10. The supported OS baseline remains **Windows 11 24H2 (build 26100)**. The app and its MSIX packaging project are separate projects in `AudioFlip.slnx`.
 
 Install Visual Studio 2026 with the WinUI/Windows application development and MSIX packaging tools, the Windows 11 SDK (26100), and the .NET 10 SDK. Use Visual Studio's MSBuild for the app and packaging projects; `dotnet build` alone does not provide the required Visual Studio packaging tasks.
 
@@ -61,6 +67,8 @@ Builds produce **unsigned** bundles in `AppPackages/`. Sign a bundle with your o
 The tests cover endpoint ID changes, disconnected device selections, independent playback/recording command names, shared hotkeys, command-line quoting, switching order, notifications, native COM signatures, portable import/export, and recovery after settings corruption. They use simulated audio devices and do not change the computer's audio configuration.
 
 Settings are stored in `settings.json` in the package's local app data folder. The previous complete save is retained as `settings.json.bak`. Existing settings from earlier AudioFlip releases are imported automatically, and the original local-settings value is retained. This avoids the 8 KB limit on a single Windows setting value.
+
+Export protects those two files and `settings.before-import.json` from being overwritten. If AudioFlip has to replace an unreadable or misplaced settings file during recovery, the original is kept alongside it as `settings.json.unrecognized-<guid>.json`. If it was a portable backup, use Import to review and restore it.
 
 New device selections retain their full endpoint ID and friendly name. Older name/hash references remain readable; imports do not trust a legacy hash as a cross-PC identity.
 

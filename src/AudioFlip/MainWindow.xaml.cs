@@ -23,6 +23,7 @@ public sealed partial class MainWindow : DesktopWindow
         var services = App.Current.Services;
         Instance = this;
         frame = services.GetRequiredService<Frame>();
+        frame.IsNavigationStackEnabled = false;
         audioManager = services.GetRequiredService<IAudioManager>();
         App.AudioSwitcher = audioSwitcher = services.GetRequiredService<AudioSwitcher>();
         SetWindowSize(400, 700);
@@ -44,17 +45,30 @@ public sealed partial class MainWindow : DesktopWindow
 
     public async Task InitializeAsync()
     {
-        // Load startup preferences before App decides whether to show a window.
+        // A tray-only startup needs hotkeys and IPC, but no audio page or device watcher.
         await audioSwitcher.LoadAsync();
         App.Current.UpdateTheme();
-        NavView.SelectedItem = NavView.MenuItems.First();
         importPipe = new SettingsImportPipe(App.ImportPipeName, ImportSettingsAsync);
     }
 
-    public void RunInBackround()
+    public void ShowAtLaunch(bool background)
     {
-        Hide();
-        ShellIcon.Create();
+        if (background)
+        {
+            Hide();
+            ShellIcon.Create();
+            return;
+        }
+
+        NavView.SelectedItem ??= NavView.MenuItems.First();
+        Activate();
+    }
+
+    public override void Restore()
+    {
+        // Both the tray double-click and second-instance message restore via Win32.
+        NavView.SelectedItem ??= NavView.MenuItems.First();
+        base.Restore();
     }
 
     protected override bool OnClose()
@@ -182,7 +196,9 @@ public sealed partial class MainWindow : DesktopWindow
                 {
                     try
                     {
-                        await audioSwitcher.ToggleAsync(deviceClass, new[] { device.Id }, new NoNotificationService());
+                        var result = await audioSwitcher.ToggleAsync(deviceClass, new[] { device.Id }, new NoNotificationService());
+                        if (result.Error != null)
+                            await NotificationService.ShowErrorNotificationAsync(result.Error);
                     }
                     catch (Exception e)
                     {

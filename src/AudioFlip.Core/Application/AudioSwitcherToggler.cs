@@ -13,70 +13,81 @@ public sealed class AudioSwitcherToggler
         this.notificationService = notificationService;
     }
 
-    public async Task ToggleAsync(AudioDeviceClass deviceClass, IEnumerable<string> devices, bool switchCommunicationDevice)
+    public async Task<SwitchResult> ToggleAsync(
+        AudioDeviceClass deviceClass,
+        IEnumerable<string> devices,
+        bool switchCommunicationDevice,
+        AudioDevice[]? availableDevices = null)
     {
-        var availableDevices = await audioManager.GetAllDevicesAsync(deviceClass);
-        var resolvedDeviceIds = devices
+        var targets = devices.Where(x => !string.IsNullOrWhiteSpace(x)).ToArray();
+        if (targets.Length == 0)
+        {
+            // An empty command must not prevent the other half of a shared hotkey.
+            var category = deviceClass == AudioDeviceClass.Render ? "playback" : "recording";
+            return await ReportFailureAsync($"Please select one or more {category} devices.");
+        }
+
+        availableDevices ??= await audioManager.GetAllDevicesAsync(deviceClass);
+        var resolvedDeviceIds = targets
             .Select(device => DeviceReference.TryResolveId(device, availableDevices, out var id) ? id : device)
             .Distinct()
             .ToArray();
-
-        if (!resolvedDeviceIds.Any())
-            throw new AudioSwitcherException("Please select one or more devices.");
 
         var skipped = new List<string>();
         var defaultAudioDevice = audioManager.GetDefaultAudioId(deviceClass, AudioDeviceRoleType.Default);
 
         foreach (var deviceId in GetNext(resolvedDeviceIds, defaultAudioDevice))
         {
-            if (string.IsNullOrWhiteSpace(deviceId))
-                continue;
-
             var device = availableDevices.FirstOrDefault(x => x.Id == deviceId);
             var deviceName = device?.Name ?? DeviceReference.GetSavedName(deviceId) ?? deviceId;
 
             if (device == null)
             {
-                skipped.Add($"⚠️ Skipped '{deviceName}' because it is unavailable.");
+                skipped.Add($"Skipped '{deviceName}' because it is unavailable.");
                 continue;
             }
 
             var deviceState = audioManager.GetState(deviceId);
             if (!deviceState.HasFlag(AudioDeviceState.Active))
             {
-                skipped.Add($"⚠️ Skipped '{deviceName}' because it is {deviceState.ToString().ToLowerInvariant()}.");
+                skipped.Add($"Skipped '{deviceName}' because it is {deviceState.ToString().ToLowerInvariant()}.");
                 continue;
             }
 
             if (!audioManager.SetDefaultDevice(deviceId, AudioDeviceRoleType.Default))
             {
-                skipped.Add($"⚠️ Skipped '{deviceName}' because it may not exist.");
+                skipped.Add($"Could not set '{deviceName}' as the default device.");
                 continue;
             }
 
             if (audioManager.GetDefaultAudioId(deviceClass, AudioDeviceRoleType.Default) != deviceId)
             {
-                skipped.Add($"⚠️ Skipped '{deviceName}' because it may be disconnected.");
+                skipped.Add($"Skipped '{deviceName}' because it may be disconnected.");
                 continue;
             }
 
             if (switchCommunicationDevice && !audioManager.SetDefaultDevice(deviceId, AudioDeviceRoleType.Communications))
             {
-                await notificationService.ShowNotificationAsync($"⚠️ {deviceName}: the default device changed, but the communication device could not be changed.");
-                return;
+                return await ReportFailureAsync(
+                    $"The default device is '{deviceName}', but the communication device could not be changed.",
+                    defaultApplied: true);
             }
 
-            if (deviceId != defaultAudioDevice || skipped.Count <= 0)
-            {
+            if (deviceId == defaultAudioDevice && skipped.Count > 0)
+                await notificationService.ShowNotificationAsync($"⚠️ {string.Join(Environment.NewLine, skipped)}");
+            else
                 await notificationService.ShowNotificationAsync($"✔️ {deviceName}");
-                return;
-            }
 
-            break;
+            return new SwitchResult(true);
         }
 
-        if (skipped.Count > 0)
-            await notificationService.ShowNotificationAsync(string.Join(Environment.NewLine, skipped));
+        return await ReportFailureAsync(string.Join(Environment.NewLine, skipped));
+    }
+
+    private async Task<SwitchResult> ReportFailureAsync(string error, bool defaultApplied = false)
+    {
+        await notificationService.ShowNotificationAsync($"⚠️ {error}");
+        return new SwitchResult(defaultApplied, error);
     }
 
     private static IEnumerable<string> GetNext(string[] devices, string currentDeviceId)

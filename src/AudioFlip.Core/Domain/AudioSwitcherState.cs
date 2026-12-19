@@ -2,11 +2,16 @@
 
 namespace AudioFlip;
 
+using System.Text.Json.Serialization;
+
 public sealed record AudioSwitcherState
 {
     public static string ForkedRepository { get; } = "https://github.com/Cyp9715/AudioFlip";
     public static string Title { get; } = "AudioFlip";
-    public static string Version { get; } = "1.2.2";
+    public static string Version { get; } = "1.2.3";
+
+    // Missing lists must trigger recovery instead of silently loading as empty.
+    [JsonRequired]
     public List<Command> Commands { get; set; } = new();
     public bool RunAtStartup { get; set; } = true;
     public bool RunAtStartupMinimized { get; set; } = true;

@@ -217,13 +217,13 @@ public sealed partial class AudioSwitcher : IDisposable
         }
     }
 
-    public async Task ToggleAsync(AudioDeviceClass deviceClass, IEnumerable<string> devices, INotificationService notificationService)
+    public async Task<SwitchResult> ToggleAsync(AudioDeviceClass deviceClass, IEnumerable<string> devices, INotificationService notificationService)
     {
         var snapshot = devices.ToArray();
         await executionLock.WaitAsync();
         try
         {
-            await ToggleCoreAsync(deviceClass, snapshot, notificationService);
+            return await ToggleCoreAsync(deviceClass, snapshot, notificationService);
         }
         finally
         {
@@ -332,10 +332,10 @@ public sealed partial class AudioSwitcher : IDisposable
         return errors;
     }
 
-    private async Task ToggleCoreAsync(AudioDeviceClass deviceClass, IEnumerable<string> devices, INotificationService notificationService)
+    private Task<SwitchResult> ToggleCoreAsync(AudioDeviceClass deviceClass, IEnumerable<string> devices, INotificationService notificationService)
     {
         var toggler = new AudioSwitcherToggler(AudioManager, notificationService);
-        await toggler.ToggleAsync(deviceClass, devices, state.SwitchCommunicationDevice);
+        return toggler.ToggleAsync(deviceClass, devices, state.SwitchCommunicationDevice);
     }
 
     private bool TryGetCommand(string name, AudioDeviceClass deviceClass, [MaybeNullWhen(false)] out Command command)

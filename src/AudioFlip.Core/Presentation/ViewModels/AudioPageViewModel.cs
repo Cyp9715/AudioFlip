@@ -106,7 +106,8 @@ public sealed partial class AudioPageViewModel : IDisposable
         disposed = true;
         _events.Events -= AudioDeviceWatcher_Events;
         _devices.CollectionChanged -= Devices_CollectionChanged;
-        _audioDeviceWatcher.Dispose();
+        _audioDeviceWatcher.Stop();
+        _selectedDevices = new List<object>();
         foreach (var device in Devices)
             device.Img?.Dispose();
     }
@@ -205,13 +206,13 @@ public sealed partial class AudioPageViewModel : IDisposable
     [Command(CanExecuteMethod = nameof(CanExecute))]
     public async Task CopyCommandToClipboardAsync()
     {
-        if (!SelectedDevices.Any())
+        var cmd = GetCmd();
+        if (cmd.Length == 0)
         {
             await io.ShowErrorAsync("Please select one or more devices.");
             return;
         }
 
-        var cmd = GetCmd();
         _clipboard.SetTextContent(cmd);
 
         var message = $"The following command has been copied to your clipboard:\n\n{cmd}\n\n" +
@@ -235,9 +236,13 @@ public sealed partial class AudioPageViewModel : IDisposable
         }
     }
 
-    public void SetAsDefault(string id, AudioDeviceRoleType role)
+    public async Task SetAsDefaultAsync(string id, AudioDeviceRoleType role)
     {
-        _audioManager.SetDefaultDevice(id, role);
+        if (!_audioManager.SetDefaultDevice(id, role))
+        {
+            var target = role == AudioDeviceRoleType.Default ? "default device" : "communication device";
+            await io.ShowErrorAsync($"The {target} could not be changed. Check that the device is connected and enabled.");
+        }
     }
 
     public Command ToModel(AudioCommandViewModel cmd)
@@ -296,8 +301,8 @@ public sealed partial class AudioPageViewModel : IDisposable
         if (device != null)
         {
             yield return (_audioManager.IsDisabled(device.Id) ? "Enable" : "Disable", async () => await ToggleDeviceVisibilityAsync(device), false, true);
-            yield return ("Set as Default Device", () => SetAsDefault(device.Id, AudioDeviceRoleType.Default), false, device.IsEnabled && !device.IsDefault);
-            yield return ("Set as Default Communication Device", () => SetAsDefault(device.Id, AudioDeviceRoleType.Communications), false, device.IsEnabled && !device.IsDefaultCommunication);
+            yield return ("Set as Default Device", async () => await SetAsDefaultAsync(device.Id, AudioDeviceRoleType.Default), false, device.IsEnabled && !device.IsDefault);
+            yield return ("Set as Default Communication Device", async () => await SetAsDefaultAsync(device.Id, AudioDeviceRoleType.Communications), false, device.IsEnabled && !device.IsDefaultCommunication);
             yield return (string.Empty, () => { }, false, true);
         }
 
@@ -311,15 +316,9 @@ public sealed partial class AudioPageViewModel : IDisposable
         UpdateFilteredDevices();
     }
 
-    public string GetCmd()
-    {
-        return CLI.BuildCommand(_deviceClass, SelectedDevices.Select(x => new AudioDevice(x.Id, x.FullName)).ToArray());
-    }
+    public string GetCmd() => CLI.BuildCommand(_deviceClass, GetCommandDevices());
 
-    public string GetCmdArgs()
-    {
-        return CLI.BuildCommandArgs(_deviceClass, SelectedDevices.Select(x => new AudioDevice(x.Id, x.FullName)).ToArray());
-    }
+    public string GetCmdArgs() => CLI.BuildCommandArgs(_deviceClass, GetCommandDevices());
 
     public async void CommandSelectionChanged()
     {
@@ -341,8 +340,8 @@ public sealed partial class AudioPageViewModel : IDisposable
         if (!CanExecute())
             return;
 
-        Command = GetCmd();
         SaveSelectedCommand();
+        Command = GetCmd();
         UpdateFilteredDevices();
     }
 
@@ -399,6 +398,22 @@ public sealed partial class AudioPageViewModel : IDisposable
     }
 
     private AudioDevice[] GetAvailableDevices() => Devices.Select(x => new AudioDevice(x.Id, x.FullName)).ToArray();
+
+    private AudioDevice[] GetCommandDevices()
+    {
+        // ListView.SelectedItems follows enumeration order after a refresh.
+        // Resolve against all devices, but emit only available ones in saved order.
+        var available = GetAvailableDevices();
+        var remaining = available.ToDictionary(x => x.Id);
+        var ordered = new List<AudioDevice>();
+        foreach (var reference in SelectedCommand.DeviceIds)
+        {
+            if (DeviceReference.TryResolveId(reference, available, out var id) && remaining.Remove(id, out var device))
+                ordered.Add(device);
+        }
+
+        return ordered.ToArray();
+    }
 
     private bool IsDeviceSelected(AudioCommandViewModel command, AudioDeviceViewModel device)
     {

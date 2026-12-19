@@ -39,6 +39,63 @@ public sealed class CliTests
     }
 
     [Fact]
+    public void CopiedEndpointSurvivesRenamesAndRejectsUnrelatedLegacyHashMatches()
+    {
+        var original = new AudioDevice("A0", "Headset");
+        var args = CLI.ParseArguments(CLI.BuildCommandArgs(AudioDeviceClass.Render, [original]));
+        var other = new AudioDevice("A1", "Monitor");
+        Assert.Equal(original.Id.GetDjb2HashCode(), other.Id.GetDjb2HashCode());
+        Assert.Throws<CLIException>(() => CLI.GetDeviceId(args[0], [other]));
+        Assert.Equal("A0", CLI.GetDeviceId(args[0], [new("A0", "Renamed"), new("B", "Headset")]));
+        Assert.Equal("B", CLI.GetDeviceId(args[0], [other, new("B", "Headset")]));
+        Assert.Throws<CLIException>(() => CLI.GetDeviceId(args[0], [new("B", "Headset"), new("C", "Headset")]));
+    }
+
+    [Fact]
+    public void EndpointAndLegacyNumbersCanDisambiguateIdenticalNames()
+    {
+        const string id = @"\\?\SWD#MMDEVAPI#{0.0.0.00000000}.{a24b16c0-9ed0-4cbc-a649-2903f0ca29ea}#GUID";
+        AudioDevice[] choices = [new("B", "USB / 1"), new(id, "USB / 1")];
+        var argument = Assert.Single(CLI.ParseArguments(CLI.EncodeName(choices[1])));
+        Assert.Equal(id, CLI.GetDeviceId(argument, choices));
+        Assert.Equal(id, CLI.GetDeviceId($"USB / 1 / {id.GetDjb2HashCode()}", choices));
+        Assert.Throws<CLIException>(() => CLI.GetDeviceId("USB / id:", choices));
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task CliReportsUnavailableRejectedAndPartialSwitches(bool disabled, bool partial)
+    {
+        var s = new TestServices();
+        s.Audio.Devices = [new("A", "Headset")];
+        s.Audio.States["A"] = disabled ? AudioDeviceState.Disabled : AudioDeviceState.Active;
+        s.Audio.FailDefaultChange = !disabled && !partial;
+        s.Audio.FailCommunicationChange = partial;
+        var cli = new CLI(s.Audio, s.Storage, new NoNotificationService());
+        var error = await Assert.ThrowsAsync<CLIException>(() => cli.RunAsync(["Headset", "-playback"]));
+        Assert.Contains("Headset", error.Message);
+        Assert.Equal(partial, s.Audio.Defaults.ContainsKey(AudioDeviceRoleType.Default));
+        Assert.False(s.Audio.Defaults.ContainsKey(AudioDeviceRoleType.Communications));
+        if (disabled)
+            Assert.Empty(s.Audio.Changes);
+        if (partial)
+            Assert.Contains("communication device", error.Message);
+    }
+
+    [Fact]
+    public async Task CliUsesOneSnapshotAndSkipsDisabledDeviceWhenAnotherCanSwitch()
+    {
+        var s = new TestServices();
+        s.Audio.Devices = [new("A", "Headset"), new("B", "Speakers")];
+        s.Audio.States["A"] = AudioDeviceState.Disabled;
+        await new CLI(s.Audio, s.Storage, new NoNotificationService()).RunAsync(["Headset", "Speakers"]);
+        Assert.Equal(1, s.Audio.Enumerations);
+        Assert.Equal("B", s.Audio.Defaults[AudioDeviceRoleType.Default]);
+    }
+
+    [Fact]
     public void UnterminatedQuotesAreRejected()
     {
         Assert.Throws<CLIException>(() => CLI.ParseArguments("\"Microphone"));

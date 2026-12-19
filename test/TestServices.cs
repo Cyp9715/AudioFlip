@@ -111,6 +111,7 @@ internal sealed class TestAudioManager : IAudioManager
     public Dictionary<AudioDeviceRoleType, string> Defaults { get; } = new();
     public Dictionary<string, AudioDeviceState> States { get; } = new();
     public List<(string Id, AudioDeviceRoleType Role)> Changes { get; } = new();
+    public bool FailDefaultChange { get; set; }
     public bool FailCommunicationChange { get; set; }
     public Func<Task>? BeforeEnumeration { get; set; }
     public int Enumerations { get; private set; }
@@ -128,7 +129,8 @@ internal sealed class TestAudioManager : IAudioManager
     public bool SetDefaultDevice(string id, AudioDeviceRoleType role)
     {
         Changes.Add((id, role));
-        if (FailCommunicationChange && role == AudioDeviceRoleType.Communications)
+        if ((FailDefaultChange && role == AudioDeviceRoleType.Default)
+            || (FailCommunicationChange && role == AudioDeviceRoleType.Communications))
             return false;
         Defaults[role] = id;
         return true;

@@ -10,18 +10,36 @@ using Microsoft.UI.Xaml.Navigation;
 
 public sealed partial class AudioPage : Page, IDisposable
 {
+    private IServiceScope? pageScope;
     private AudioDeviceClass deviceClass;
 
     public AudioPage()
     {
-        ViewModel = App.Current.Services.GetRequiredService<AudioPageViewModel>();
+        // Keep the disposable view model and watcher out of the app's root scope.
+        var scope = App.Current.Services.CreateScope();
+        try
+        {
+            ViewModel = scope.ServiceProvider.GetRequiredService<AudioPageViewModel>();
+            pageScope = scope;
+        }
+        catch
+        {
+            scope.Dispose();
+            throw;
+        }
     }
 
     public AudioPageViewModel ViewModel { get; }
 
     public void Dispose()
     {
-        ViewModel.Dispose();
+        var scope = pageScope;
+        if (scope == null)
+            return;
+
+        pageScope = null;
+        Loaded -= AudioPage_Loaded;
+        scope.Dispose();
     }
 
     public bool IsHotKeyFocused()
@@ -44,7 +62,8 @@ public sealed partial class AudioPage : Page, IDisposable
     private async void AudioPage_Loaded(object sender, RoutedEventArgs e)
     {
         await ViewModel.InitializeAsync(deviceClass, watch: true, AudioListView.SelectedItems);
-        App.Current.UpdateTheme();
+        if (pageScope != null)
+            App.Current.UpdateTheme();
     }
 
     private async void HotKey_ProcessKeyboardAccelerators(UIElement sender, ProcessKeyboardAcceleratorEventArgs args)

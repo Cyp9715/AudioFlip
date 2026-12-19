@@ -41,6 +41,8 @@ public sealed class StateStorageTests : IDisposable
     [Theory]
     [InlineData("{")]
     [InlineData("null")]
+    [InlineData("{}")]
+    [InlineData("{\"DarkTheme\":true}")]
     [InlineData("{\"Commands\":null}")]
     [InlineData("{\"Commands\":[null]}")]
     public void InvalidCurrentSettingsRecoverThePreviousCompleteSave(string corrupt)
@@ -57,6 +59,34 @@ public sealed class StateStorageTests : IDisposable
         Assert.False(new JsonFileStateStorage(path).Load().DarkTheme);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReplacingMisplacedPortableBackupPreservesBothFiles(bool saveWhileRunning)
+    {
+        var path = Path.Combine(directory, "settings.json");
+        var storage = new JsonFileStateStorage(path);
+        storage.Save(new() { DarkTheme = false });
+        storage.Save(new() { DarkTheme = true });
+        var previous = File.ReadAllBytes(path + ".bak");
+        var portable = new SettingsBackup
+        {
+            Settings = new() { Commands = [new("Output", AudioDeviceClass.Render), new("Input", AudioDeviceClass.Capture)] },
+        };
+        File.WriteAllText(path, portable.ToJson());
+        var misplaced = File.ReadAllBytes(path);
+
+        if (saveWhileRunning)
+            storage.Save(new() { DarkTheme = true });
+        else
+            Assert.False(storage.Load().DarkTheme);
+
+        Assert.Equal(previous, File.ReadAllBytes(path + ".bak"));
+        var kept = Assert.Single(Directory.GetFiles(directory, "settings.json.unrecognized-*.json"));
+        Assert.Equal(misplaced, File.ReadAllBytes(kept));
+        Assert.Equal(saveWhileRunning, storage.Load().DarkTheme);
+    }
+
     [Fact]
     public void MissingPrimarySettingsRecoverTheBackup()
     {
@@ -68,14 +98,16 @@ public sealed class StateStorageTests : IDisposable
         Assert.False(storage.Load().DarkTheme);
     }
 
-    [Fact]
-    public void InvalidSettingsWithoutABackupAreNeverSilentlyOverwritten()
+    [Theory]
+    [InlineData("{")]
+    [InlineData("{}")]
+    public void InvalidSettingsWithoutABackupAreNeverSilentlyOverwritten(string contents)
     {
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, "settings.json");
-        File.WriteAllText(path, "{");
+        File.WriteAllText(path, contents);
         Assert.Throws<AudioSwitcherException>(() => new JsonFileStateStorage(path).Load());
-        Assert.Equal("{", File.ReadAllText(path));
+        Assert.Equal(contents, File.ReadAllText(path));
     }
 
     [Fact]

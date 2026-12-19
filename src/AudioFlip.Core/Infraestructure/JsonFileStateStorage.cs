@@ -5,12 +5,28 @@ using System.Text.Json;
 public sealed class JsonFileStateStorage : IStateStorage
 {
     private readonly string path;
+    private readonly string importBackupPath;
     private readonly Func<string?>? readLegacySettings;
 
     public JsonFileStateStorage(string path, Func<string?>? readLegacySettings = null)
     {
         this.path = Path.GetFullPath(path);
+        importBackupPath = Path.Combine(Path.GetDirectoryName(this.path)!, "settings.before-import.json");
         this.readLegacySettings = readLegacySettings;
+    }
+
+    public void ValidateExportPath(string destination)
+    {
+        var fullPath = Path.GetFullPath(destination).TrimEnd(' ', '.');
+        if (fullPath.StartsWith(@"\\?\", StringComparison.Ordinal) || fullPath.StartsWith(@"\\.\", StringComparison.Ordinal))
+            fullPath = Path.GetFullPath(fullPath[4..]);
+
+        if (string.Equals(fullPath, path, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(fullPath, path + ".bak", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(fullPath, importBackupPath, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new AudioSwitcherException("Choose a different export file. AudioFlip uses this path for settings or automatic backups.");
+        }
     }
 
     public AudioSwitcherState Load()
@@ -47,35 +63,39 @@ public sealed class JsonFileStateStorage : IStateStorage
 
         // Never rotate corrupt data over the last known-good backup, including
         // when a file was damaged after the application loaded it.
-        var preservePrevious = false;
+        string? previousFile = null;
         if (File.Exists(path))
         {
             try
             {
                 Read(path);
-                preservePrevious = true;
+                previousFile = path + ".bak";
             }
             catch (Exception e) when (e is JsonException or InvalidDataException)
             {
+                previousFile = UnrecognizedFilePath();
             }
         }
 
-        AtomicFile.WriteAllText(path, JsonSerializer.Serialize(state), preservePrevious ? path + ".bak" : null);
+        AtomicFile.WriteAllText(path, JsonSerializer.Serialize(state), previousFile);
     }
 
     public void SaveImportBackup(AudioSwitcherState state)
     {
         var backup = new SettingsBackup { Settings = SettingsBackup.Copy(state) };
-        var backupPath = Path.Combine(Path.GetDirectoryName(path)!, "settings.before-import.json");
-        AtomicFile.WriteAllText(backupPath, backup.ToJson());
+        AtomicFile.WriteAllText(importBackupPath, backup.ToJson());
     }
 
     private AudioSwitcherState RecoverBackup()
     {
         var recovered = Read(path + ".bak");
-        AtomicFile.WriteAllText(path, JsonSerializer.Serialize(recovered));
+        AtomicFile.WriteAllText(path, JsonSerializer.Serialize(recovered), UnrecognizedFilePath());
         return recovered;
     }
+
+    // A misplaced portable backup can still be imported. Preserve the original
+    // bytes separately when replacing an invalid primary, even during recovery.
+    private string UnrecognizedFilePath() => $"{path}.unrecognized-{Guid.NewGuid():N}.json";
 
     private static AudioSwitcherState Read(string path)
     {

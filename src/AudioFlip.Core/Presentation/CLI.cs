@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 
 public sealed class CLI
 {
+    private const string EndpointMarker = " / id:";
     private readonly IAudioManager audioManager;
     private readonly IStateStorage stateStorage;
     private readonly INotificationService notificationService;
@@ -50,10 +51,14 @@ public sealed class CLI
             throw new CLIException("Missing device name.");
 
         var availableDevices = await audioManager.GetAllDevicesAsync(type);
-        var uniqueDeviceIds = new HashSet<string>(device.Select(x => GetDeviceId(x, availableDevices)));
+
+        // Keep the command's cycle order. ToggleAsync removes duplicate endpoints.
+        var deviceIds = device.Select(x => GetDeviceId(x, availableDevices)).ToArray();
         var state = stateStorage.Load();
         var toggler = new AudioSwitcherToggler(audioManager, notificationService);
-        await toggler.ToggleAsync(type, uniqueDeviceIds, state.SwitchCommunicationDevice);
+        var result = await toggler.ToggleAsync(type, deviceIds, state.SwitchCommunicationDevice, availableDevices);
+        if (result.Error != null)
+            throw new CLIException(result.Error);
     }
 
     public static string BuildSettingsCommand(string path, bool import) =>
@@ -61,8 +66,26 @@ public sealed class CLI
 
     public static string GetDeviceId(string devicePart, AudioDevice[] deviceList)
     {
-        var (name, uid) = DecodeName(devicePart);
-        if (DeviceReference.TryResolveId(DeviceReference.EncodeName(name, uid), deviceList, out var id))
+        // Keep the display name readable and preserve legacy "name / number" macros.
+        var separator = devicePart.LastIndexOf(" / ", StringComparison.Ordinal);
+        string name;
+        string reference;
+        if (separator > 0 && devicePart.AsSpan(separator).StartsWith(EndpointMarker, StringComparison.Ordinal))
+        {
+            name = devicePart[..separator];
+            var endpoint = devicePart[(separator + EndpointMarker.Length)..];
+            if (string.IsNullOrWhiteSpace(endpoint))
+                throw new CLIException("Missing device ID. Please regenerate your command.");
+            reference = DeviceReference.Encode(endpoint, name);
+        }
+        else
+        {
+            var legacy = DecodeName(devicePart);
+            name = legacy.Name;
+            reference = DeviceReference.EncodeName(name, legacy.Uid);
+        }
+
+        if (DeviceReference.TryResolveId(reference, deviceList, out var id))
             return id;
 
         throw new CLIException($"Device \"{name}\" is unavailable or ambiguous. Please regenerate your command.");
@@ -86,7 +109,7 @@ public sealed class CLI
 
     public static string EncodeName(AudioDevice name)
     {
-        return QuoteArgument($"{name.Name} / {name.Id.GetDjb2HashCode()}");
+        return QuoteArgument($"{name.Name}{EndpointMarker}{name.Id}");
     }
 
     public static (string Name, uint Uid) DecodeName(string text)
@@ -217,6 +240,7 @@ public sealed class CLI
         path = Path.GetFullPath(path);
         if (!import)
         {
+            stateStorage.ValidateExportPath(path);
             var state = SettingsBackup.Copy(stateStorage.Load());
             state.EnsureDefaultCommands();
             AtomicFile.WriteAllText(path, new SettingsBackup { Settings = state }.ToJson());

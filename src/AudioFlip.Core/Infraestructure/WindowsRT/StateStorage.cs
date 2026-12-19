@@ -19,4 +19,6 @@ public sealed class StateStorage : IStateStorage
     public void Save(AudioSwitcherState state) => storage.Save(state);
 
     public void SaveImportBackup(AudioSwitcherState state) => storage.SaveImportBackup(state);
+
+    public void ValidateExportPath(string destination) => storage.ValidateExportPath(destination);
 }

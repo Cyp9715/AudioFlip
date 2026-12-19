@@ -43,7 +43,7 @@ public class DesktopWindow : Window
 
     public void Maximize() => _ = ShowWindow(_hwnd, WindowShowStyle.SW_MAXIMIZE);
     public void Minimize() => _ = ShowWindow(_hwnd, WindowShowStyle.SW_MINIMIZE);
-    public void Restore() => _ = ShowWindow(_hwnd, WindowShowStyle.SW_RESTORE);
+    public virtual void Restore() => _ = ShowWindow(_hwnd, WindowShowStyle.SW_RESTORE);
     public void Hide() => _ = ShowWindow(_hwnd, WindowShowStyle.SW_HIDE);
 
     public void SetWindowSize(int width, int height)

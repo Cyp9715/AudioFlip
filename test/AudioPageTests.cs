@@ -21,6 +21,46 @@ public sealed class AudioPageTests
     }
 
     [Fact]
+    public async Task ReopenedPageCopiesTheSavedHotkeyOrderAndRefreshesAfterEdits()
+    {
+        var key = new Hotkey(KeyModifiers.Control, Key.A);
+        var s = new TestServices(new Command("Desk", AudioDeviceClass.Render, key,
+            [DeviceReference.Encode("A", "Alpha"), DeviceReference.Encode("C", "Charlie"),
+             DeviceReference.Encode("B", "Bravo")]));
+        s.Audio.Devices = [new("A", "Alpha"), new("B", "Bravo"), new("C", "Charlie")];
+        using var page = s.CreatePage();
+        var selected = new List<object>();
+        await page.InitializeAsync(AudioDeviceClass.Render, watch: false, selected);
+        foreach (var device in s.Audio.Devices)
+            page.Devices.Add(new() { Id = device.Id, FullName = device.Name, IsEnabled = true });
+        await page.LoadCommandAsync(page.SelectedCommand);
+        Assert.Equal($"AudioFlip {page.GetCmdArgs()}", page.Command);
+
+        s.Audio.Defaults[AudioDeviceRoleType.Default] = "A";
+        await s.Switcher.ExecuteCommandByHotkeyAsync(key);
+        Assert.Equal("C", s.Audio.Defaults[AudioDeviceRoleType.Default]);
+        s.Audio.Defaults[AudioDeviceRoleType.Default] = "A";
+        await new CLI(s.Audio, s.Storage, new NoNotificationService()).RunAsync(page.GetCmdArgs());
+        Assert.Equal("C", s.Audio.Defaults[AudioDeviceRoleType.Default]);
+
+        selected.Remove(page.Devices.Single(x => x.Id == "C"));
+        page.DeviceSelectionChanged();
+        Assert.Equal(CLI.BuildCommand(AudioDeviceClass.Render, s.Audio.Devices[..2]), page.Command);
+    }
+
+    [Theory]
+    [InlineData(AudioDeviceRoleType.Default)]
+    [InlineData(AudioDeviceRoleType.Communications)]
+    public async Task ContextMenuReportsARejectedDeviceChange(AudioDeviceRoleType role)
+    {
+        var s = new TestServices();
+        s.Audio.FailDefaultChange = s.Audio.FailCommunicationChange = true;
+        using var page = s.CreatePage();
+        await page.SetAsDefaultAsync("A", role);
+        Assert.Contains("could not be changed", Assert.Single(s.IO.Messages));
+    }
+
+    [Fact]
     public async Task AutomaticRemovalDoesNotOverwriteTheSavedSelection()
     {
         var reference = DeviceReference.Encode("A", "Headset");

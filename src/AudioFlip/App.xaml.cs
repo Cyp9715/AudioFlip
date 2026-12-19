@@ -99,10 +99,7 @@ public sealed partial class App : Application, IApp
             && AudioSwitcher.RunAtStartupMinimized
             && AudioSwitcher.RunInBackground;
 
-        if (background)
-            _window.RunInBackround();
-        else
-            _window.Activate();
+        _window.ShowAtLaunch(background);
 
         // TODO: Remove workaround once Application.Exit() gets fixed
         // See https://github.com/microsoft/microsoft-ui-xaml/issues/5931
@@ -158,9 +155,9 @@ public sealed partial class App : Application, IApp
         services.AddSingleton<AudioSwitcher>();
         services.AddSingleton<AudioEvents>();
         services.AddSingleton<Frame>();
-        services.AddTransient<AudioDeviceWatcher>();
+        services.AddScoped<AudioDeviceWatcher>();
+        services.AddScoped<AudioPageViewModel>();
         services.AddTransient<SettingsPageViewModel>();
-        services.AddTransient<AudioPageViewModel>();
         return services.BuildServiceProvider();
     }
 }

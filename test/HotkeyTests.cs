@@ -37,6 +37,25 @@ public sealed class HotkeyTests
         Assert.Empty(services.Hotkeys.Registered);
     }
 
+    [Theory]
+    [InlineData(true, "playback", "Microphone")]
+    [InlineData(false, "recording", "Speakers")]
+    public async Task EmptySharedCommandPreservesOtherSwitchAndGroupsBothMessages(
+        bool emptyPlayback, string emptyCategory, string selectedDevice)
+    {
+        var services = new TestServices(
+            new Command("Playback", AudioDeviceClass.Render, First, emptyPlayback ? [] : ["out"]),
+            new Command("Recording", AudioDeviceClass.Capture, First, emptyPlayback ? ["in"] : []));
+        services.Audio.DevicesByClass[AudioDeviceClass.Render] = [new("out", "Speakers")];
+        services.Audio.DevicesByClass[AudioDeviceClass.Capture] = [new("in", "Microphone")];
+        await services.Switcher.LoadAsync();
+        await services.Switcher.ExecuteCommandByHotkeyAsync(First);
+        Assert.Equal(emptyPlayback ? "in" : "out", services.Audio.Defaults[AudioDeviceRoleType.Default]);
+        var message = Assert.Single(services.Notifications.Messages);
+        Assert.Contains(emptyCategory, message);
+        Assert.Contains(selectedDevice, message);
+    }
+
     [Fact]
     public async Task DeletingOneOfTwoSharedCommandsKeepsTheShortcut()
     {
