@@ -2,6 +2,22 @@ namespace AudioFlip.Tests;
 
 public sealed class AudioPageTests
 {
+    [Theory]
+    [InlineData("스피커(Realtek(R) Audio)", "스피커", "Realtek(R) Audio")]
+    [InlineData("Speakers (USB Audio)", "Speakers", "USB Audio")]
+    [InlineData("Headset (Work) (USB)", "Headset (Work)", "USB")]
+    [InlineData("Mic", "Mic", "")]
+    [InlineData("Mic ()", "Mic ()", "")]
+    [InlineData("Mic (USB) rear", "Mic (USB) rear", "")]
+    public void DeviceLabelsPreserveTheOriginalCommandName(string fullName, string name, string adapter)
+    {
+        var device = new AudioDeviceViewModel { FullName = fullName };
+        Assert.Equal(name, device.Name);
+        Assert.Equal(adapter, device.DeviceName);
+        Assert.Equal(adapter.Length > 0, device.HasDeviceName);
+        Assert.Equal(fullName, device.FullName);
+    }
+
     [Fact]
     public async Task RematchedSelectionAndDisconnectedDevicesSurviveHotkeyEdits()
     {
@@ -46,6 +62,50 @@ public sealed class AudioPageTests
         selected.Remove(page.Devices.Single(x => x.Id == "C"));
         page.DeviceSelectionChanged();
         Assert.Equal(CLI.BuildCommand(AudioDeviceClass.Render, s.Audio.Devices[..2]), page.Command);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CopyPlaybackCommandReportsTheClipboardResultAndOnlyShowsErrors(bool failWrite)
+    {
+        var services = new TestServices(new Command("Desk", AudioDeviceClass.Render, devices: [DeviceReference.Encode("A", "Headset")]));
+        services.Clipboard.FailWrite = failWrite;
+        using var page = services.CreatePage();
+        await page.InitializeAsync(AudioDeviceClass.Render, watch: false);
+        page.Devices.Add(new() { Id = "A", FullName = "Headset", IsEnabled = true });
+        await page.LoadCommandAsync(page.SelectedCommand);
+        var feedback = new List<bool>();
+
+        await page.CopyCommandToClipboardAsync(new Action<bool>(feedback.Add));
+
+        Assert.Equal(!failWrite, Assert.Single(feedback));
+        if (failWrite)
+        {
+            Assert.Null(services.Clipboard.Text);
+            Assert.Contains("Clipboard busy.", Assert.Single(services.IO.Messages));
+        }
+        else
+        {
+            Assert.Equal("AudioFlip \"Headset / id:A\" -playback", services.Clipboard.Text);
+            Assert.Empty(services.IO.Messages);
+        }
+    }
+
+    [Fact]
+    public async Task CopyWithoutDevicesReportsAnErrorAndLeavesTheClipboardUntouched()
+    {
+        var services = new TestServices();
+        services.Clipboard.SetTextContent("previous content");
+        using var page = services.CreatePage();
+        await page.InitializeAsync(AudioDeviceClass.Render, watch: false);
+        var feedback = new List<bool>();
+
+        await page.CopyCommandToClipboardAsync(new Action<bool>(feedback.Add));
+
+        Assert.False(Assert.Single(feedback));
+        Assert.Equal("previous content", services.Clipboard.Text);
+        Assert.Contains("select one or more devices", Assert.Single(services.IO.Messages));
     }
 
     [Theory]

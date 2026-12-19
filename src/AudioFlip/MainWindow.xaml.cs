@@ -26,10 +26,10 @@ public sealed partial class MainWindow : DesktopWindow
         frame.IsNavigationStackEnabled = false;
         audioManager = services.GetRequiredService<IAudioManager>();
         App.AudioSwitcher = audioSwitcher = services.GetRequiredService<AudioSwitcher>();
-        SetWindowSize(400, 700);
         InitializeComponent();
-        ExtendsContentIntoTitleBar = true;
-        SetTitleBar(TitleBar);
+
+        // Keep the system caption and size the initial window in the same units as its minimum.
+        SetWindowSize(WinUtil.ConvertToPixels(Hwnd, MinWidth), WinUtil.ConvertToPixels(Hwnd, 700));
         NavView.Content = frame;
         Closed += (_, _) =>
         {
@@ -40,7 +40,6 @@ public sealed partial class MainWindow : DesktopWindow
         };
     }
 
-    public UIElement TitleBar => CustomTitleBar;
     internal static MainWindow? Instance { get; private set; }
 
     public async Task InitializeAsync()

@@ -41,4 +41,19 @@ public sealed partial class SettingsPageEntry : UserControl
         get => (ICommand)GetValue(CommandProperty);
         set => SetValue(CommandProperty, value);
     }
+
+    public Visibility ShowReason(string? text) =>
+        string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
+
+    private void OnToggled(object sender, RoutedEventArgs args)
+    {
+        var toggle = (ToggleSwitch)sender;
+
+        // Updates from the view model (including startup and import) are already applied.
+        if (toggle.IsOn == IsChecked)
+            return;
+
+        IsChecked = toggle.IsOn;
+        Command?.Execute(null);
+    }
 }

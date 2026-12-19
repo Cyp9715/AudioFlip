@@ -19,7 +19,7 @@ public sealed class SettingsPageTests
     {
         var services = new TestServices(new Command("Original", AudioDeviceClass.Render));
         var transfer = new Transfer { Input = input == "valid" ? Backup() : input, Confirmed = false };
-        var page = new SettingsPageViewModel(services.Switcher, services.IO, new App(), transfer, new Clipboard());
+        var page = new SettingsPageViewModel(services.Switcher, services.IO, new App(), transfer, services.Clipboard);
         await page.ImportAsync();
         Assert.Equal("Original", services.Switcher.Commands[0].Name);
         Assert.Equal(0, services.Storage.Saves);
@@ -33,7 +33,7 @@ public sealed class SettingsPageTests
         var services = new TestServices();
         var transfer = new Transfer { Input = Backup(), Confirmed = true };
         var app = new App();
-        var page = new SettingsPageViewModel(services.Switcher, services.IO, app, transfer, new Clipboard());
+        var page = new SettingsPageViewModel(services.Switcher, services.IO, app, transfer, services.Clipboard);
         await page.ImportAsync();
         Assert.False(page.DarkTheme);
         Assert.Equal("Imported output", services.Switcher.Commands[0].Name);
@@ -47,18 +47,45 @@ public sealed class SettingsPageTests
     {
         var services = new TestServices(new Command("Original", AudioDeviceClass.Render));
         var transfer = new Transfer();
-        var clipboard = new Clipboard();
-        var page = new SettingsPageViewModel(services.Switcher, services.IO, new App(), transfer, clipboard);
+        var page = new SettingsPageViewModel(services.Switcher, services.IO, new App(), transfer, services.Clipboard);
         await page.ExportAsync();
         Assert.Equal("Original", SettingsBackup.Parse(transfer.Exported!).Settings.Commands[0].Name);
         Assert.Equal(0, services.Storage.Saves);
         Assert.True(page.CanTransfer);
         Assert.Equal("AudioFlip \"backup.json\" -export", page.ExportCommandText);
         Assert.Equal("AudioFlip \"backup.json\" -import", page.ImportCommandText);
-        page.CopyExportCommandToClipboard();
-        Assert.Equal(page.ExportCommandText, clipboard.Text);
-        page.CopyImportCommandToClipboard();
-        Assert.Equal(page.ImportCommandText, clipboard.Text);
+        services.IO.Messages.Clear();
+        var feedback = new List<bool>();
+        var report = new Action<bool>(feedback.Add);
+        await page.CopyExportCommandToClipboardAsync(report);
+        Assert.Equal(page.ExportCommandText, services.Clipboard.Text);
+        Assert.True(Assert.Single(feedback));
+        feedback.Clear();
+        await page.CopyImportCommandToClipboardAsync(report);
+        Assert.Equal(page.ImportCommandText, services.Clipboard.Text);
+        Assert.True(Assert.Single(feedback));
+        Assert.Empty(services.IO.Messages);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CopySettingsCommandReportsClipboardErrors(bool import)
+    {
+        var services = new TestServices();
+        services.Clipboard.FailWrite = true;
+        var page = new SettingsPageViewModel(services.Switcher, services.IO, new App(), new Transfer(), services.Clipboard);
+        var feedback = new List<bool>();
+        var report = new Action<bool>(feedback.Add);
+
+        if (import)
+            await page.CopyImportCommandToClipboardAsync(report);
+        else
+            await page.CopyExportCommandToClipboardAsync(report);
+
+        Assert.False(Assert.Single(feedback));
+        Assert.Null(services.Clipboard.Text);
+        Assert.Contains("Clipboard busy.", Assert.Single(services.IO.Messages));
     }
 
     [Fact]
@@ -66,7 +93,7 @@ public sealed class SettingsPageTests
     {
         var services = new TestServices();
         var transfer = new Transfer { LastPath = @"D:\Backups\설정 file.json" };
-        var page = new SettingsPageViewModel(services.Switcher, services.IO, new App(), transfer, new Clipboard());
+        var page = new SettingsPageViewModel(services.Switcher, services.IO, new App(), transfer, services.Clipboard);
         Assert.Equal(CLI.BuildSettingsCommand(transfer.LastPath, false), page.ExportCommandText);
         Assert.Equal(CLI.BuildSettingsCommand(transfer.LastPath, true), page.ImportCommandText);
     }
@@ -90,11 +117,5 @@ public sealed class SettingsPageTests
             Exported = contents;
             return Task.FromResult<string?>("backup.json");
         }
-    }
-
-    private sealed class Clipboard : IClipboard
-    {
-        public string? Text { get; private set; }
-        public void SetTextContent(string text) => Text = text;
     }
 }

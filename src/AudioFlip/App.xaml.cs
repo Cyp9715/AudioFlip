@@ -5,6 +5,7 @@ namespace AudioFlip;
 using System;
 using System.Linq;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Windows.ApplicationModel;
 using Activation = Windows.ApplicationModel.Activation;
@@ -39,8 +40,13 @@ public sealed partial class App : Application, IApp
 
     public void UpdateTheme()
     {
-        if (_window?.Content is FrameworkElement e)
-            e.RequestedTheme = Theme;
+        if (_window?.Content is not FrameworkElement root)
+            return;
+
+        var theme = Theme;
+        root.RequestedTheme = theme;
+        _window.AppWindow.TitleBar.PreferredTheme =
+            theme == ElementTheme.Dark ? TitleBarTheme.Dark : TitleBarTheme.Light;
     }
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)

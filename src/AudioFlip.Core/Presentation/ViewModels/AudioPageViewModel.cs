@@ -204,21 +204,8 @@ public sealed partial class AudioPageViewModel : IDisposable
     }
 
     [Command(CanExecuteMethod = nameof(CanExecute))]
-    public async Task CopyCommandToClipboardAsync()
-    {
-        var cmd = GetCmd();
-        if (cmd.Length == 0)
-        {
-            await io.ShowErrorAsync("Please select one or more devices.");
-            return;
-        }
-
-        _clipboard.SetTextContent(cmd);
-
-        var message = $"The following command has been copied to your clipboard:\n\n{cmd}\n\n" +
-            "This command can be executed from the command line or using your favorite software to run it.\n";
-        await io.ShowMessageAsync("Success", message);
-    }
+    public async Task CopyCommandToClipboardAsync(object? feedback = null) =>
+        await CommandClipboard.CopyAsync(_clipboard, io, GetCmd(), feedback);
 
     public async Task ToggleDeviceVisibilityAsync(AudioDeviceViewModel device, bool sync = false)
     {

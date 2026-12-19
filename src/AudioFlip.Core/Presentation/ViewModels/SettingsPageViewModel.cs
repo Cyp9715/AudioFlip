@@ -144,8 +144,13 @@ public sealed partial class SettingsPageViewModel
         }
     }
 
-    [Command] public void CopyExportCommandToClipboard() => clipboard.SetTextContent(ExportCommandText);
-    [Command] public void CopyImportCommandToClipboard() => clipboard.SetTextContent(ImportCommandText);
+    [Command]
+    public async Task CopyExportCommandToClipboardAsync(object? feedback = null) =>
+        await CommandClipboard.CopyAsync(clipboard, _io, ExportCommandText, feedback);
+
+    [Command]
+    public async Task CopyImportCommandToClipboardAsync(object? feedback = null) =>
+        await CommandClipboard.CopyAsync(clipboard, _io, ImportCommandText, feedback);
 
     private void UpdateCommands(string path)
     {

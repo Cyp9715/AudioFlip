@@ -1,27 +1,16 @@
 <Page x:Class="AudioFlip.AboutPage"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-      xmlns:local="using:AudioFlip"
-      xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-      mc:Ignorable="d">
-
-    <Grid Padding="10">
-        <StackPanel Spacing="5">
-            <StackPanel Orientation="Horizontal">
-                <TextBlock FontSize="18"
-                           FontWeight="Bold">
-                    <Run Text="{x:Bind local:AudioSwitcherState.Title}" />
-                    <Run Text="{x:Bind local:AudioSwitcherState.Version}" />
-                </TextBlock>
-            </StackPanel>
-            <StackPanel Orientation="Horizontal"
-                        Spacing="5">
-                <TextBlock Text="Repository:"
-                           VerticalAlignment="Center" />
-                <HyperlinkButton NavigateUri="{x:Bind local:AudioSwitcherState.ForkedRepository}"
-                                 Content="{x:Bind local:AudioSwitcherState.ForkedRepository}" />
-            </StackPanel>
-        </StackPanel>
-    </Grid>
+      xmlns:local="using:AudioFlip">
+    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+        <SymbolIcon Symbol="Volume" HorizontalAlignment="Center" />
+        <TextBlock Text="{x:Bind local:AudioSwitcherState.Title}"
+                   HorizontalAlignment="Center" Style="{StaticResource TitleTextBlockStyle}" />
+        <TextBlock HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}">
+            <Run Text="Version" />
+            <Run Text="{x:Bind local:AudioSwitcherState.Version}" />
+        </TextBlock>
+        <HyperlinkButton Content="View on GitHub" HorizontalAlignment="Center"
+                         NavigateUri="{x:Bind local:AudioSwitcherState.ForkedRepository}" />
+    </StackPanel>
 </Page>

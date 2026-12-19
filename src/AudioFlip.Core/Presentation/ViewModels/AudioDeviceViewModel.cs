@@ -2,7 +2,6 @@
 
 namespace AudioFlip;
 
-using System.Text.RegularExpressions;
 using MvvmGen;
 using Windows.Devices.Enumeration;
 
@@ -24,15 +23,25 @@ public sealed partial class AudioDeviceViewModel
     {
         get
         {
-            var name = GetFullNameParts().Groups[1].Value;
-            return name.Length > 0 ? name : FullName;
+            var start = FindDeviceSuffix();
+            return start < 0 ? FullName : FullName[..start].TrimEnd();
         }
     }
 
     public bool IsSelected { get; set; } = true;
 
     [PropertyInvalidate(nameof(FullName))]
-    public string DeviceName => GetFullNameParts().Groups[2].Value;
+    public string DeviceName
+    {
+        get
+        {
+            var start = FindDeviceSuffix();
+            return start < 0 ? string.Empty : FullName[(start + 1)..^1];
+        }
+    }
+
+    [PropertyInvalidate(nameof(FullName))]
+    public bool HasDeviceName => FindDeviceSuffix() >= 0;
 
     public static AudioDeviceViewModel Create(IAudioManager audioManager, AudioDevice deviceInfo, AudioDeviceClass deviceClass)
     {
@@ -63,8 +72,21 @@ public sealed partial class AudioDeviceViewModel
             IsEnabled = changes.IsEnabled.Value;
     }
 
-    private Match GetFullNameParts()
+    private int FindDeviceSuffix()
     {
-        return Regex.Match(FullName, @"(.+) \((.+)\)");
+        // Localized names can omit the space before the adapter, e.g. 스피커(Realtek(R) Audio).
+        if (string.IsNullOrEmpty(FullName) || !FullName.EndsWith(')'))
+            return -1;
+
+        var depth = 1;
+        for (var i = FullName.Length - 2; i > 0; i--)
+        {
+            if (FullName[i] == ')')
+                depth++;
+            else if (FullName[i] == '(' && --depth == 0)
+                return i < FullName.Length - 2 && !FullName.AsSpan(0, i).IsWhiteSpace() ? i : -1;
+        }
+
+        return -1;
     }
 }

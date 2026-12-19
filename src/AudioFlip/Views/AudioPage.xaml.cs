@@ -31,6 +31,15 @@ public sealed partial class AudioPage : Page, IDisposable
 
     public AudioPageViewModel ViewModel { get; }
 
+    public static string GetRoleLabel(bool isDefault, bool isDefaultCommunication) =>
+        (isDefault, isDefaultCommunication) switch
+        {
+            (true, true) => "Default · Calls",
+            (true, false) => "Default",
+            (false, true) => "Calls",
+            _ => string.Empty,
+        };
+
     public void Dispose()
     {
         var scope = pageScope;
@@ -79,8 +88,9 @@ public sealed partial class AudioPage : Page, IDisposable
     {
         MenuFlyoutContext.Items.Clear();
 
+        // A right-click between rows belongs to the list, not to a device.
         var listView = (ListView)sender;
-        var device = (AudioDeviceViewModel?)((FrameworkElement)e.OriginalSource).DataContext;
+        var device = (e.OriginalSource as FrameworkElement)?.DataContext as AudioDeviceViewModel;
 
         foreach (var option in ViewModel.GetDeviceMenuOptions(device))
         {
@@ -97,12 +107,6 @@ public sealed partial class AudioPage : Page, IDisposable
 
         if (MenuFlyoutContext.Items.Any())
             MenuFlyoutContext.ShowAt(listView, e.GetPosition(listView));
-    }
-
-    private void ShowOptions(object sender, RoutedEventArgs e)
-    {
-        var btn = (Button)sender;
-        btn.Flyout.ShowAt(btn);
     }
 
     private void Hotkey_LostFocus(object sender, RoutedEventArgs e)

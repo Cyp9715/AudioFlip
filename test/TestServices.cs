@@ -12,6 +12,7 @@ internal sealed class TestServices
     public TestStorage Storage { get; } = new();
     public TestHotkeyManager Hotkeys { get; } = new();
     public TestNotifications Notifications { get; } = new();
+    public TestClipboard Clipboard { get; } = new();
     public TestIO IO { get; } = new();
     public AudioSwitcher Switcher { get; }
 
@@ -19,7 +20,7 @@ internal sealed class TestServices
     {
         events ??= new();
         return new(Switcher, events, new AudioDeviceWatcher(events), Audio, Notifications,
-            IO, new SyncDispatcher(), new Clipboard(), new App());
+            IO, new SyncDispatcher(), Clipboard, new App());
     }
 
     private sealed class StartupManager : IStartupTaskManager
@@ -34,14 +35,21 @@ internal sealed class TestServices
         public Task DisableAsync() => Task.CompletedTask;
     }
 
-    private sealed class Clipboard : IClipboard
-    {
-        public void SetTextContent(string text) { }
-    }
-
     private sealed class App : IApp
     {
         public void UpdateTheme() { }
+    }
+}
+
+internal sealed class TestClipboard : IClipboard
+{
+    public bool FailWrite { get; set; }
+    public string? Text { get; private set; }
+    public void SetTextContent(string text)
+    {
+        if (FailWrite)
+            throw new InvalidOperationException("Clipboard busy.");
+        Text = text;
     }
 }
 

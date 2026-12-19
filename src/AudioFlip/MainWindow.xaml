@@ -9,21 +9,21 @@
     MinWidth="600"
     MinHeight="600"
     >
-    <Grid Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-        <StackPanel Grid.Row="0" x:Name="CustomTitleBar" Height="30" VerticalAlignment="Center" Orientation="Horizontal" Background="Black">
-            <Image Source="Images/StoreLogo.png" Width="16" Height="16" Margin="8,5,5,4" VerticalAlignment="Center" />
-            <TextBlock Width="Auto" FontSize="12" VerticalAlignment="Center" Text="{x:Bind local:AudioSwitcherState.Title}" Foreground="White" />
-        </StackPanel>
-        <NavigationView Grid.Row="1" x:Name="NavView" IsSettingsVisible="true" PaneDisplayMode="Top" IsBackButtonVisible="Collapsed" SelectionChanged="NavView_SelectionChanged" VerticalAlignment="Stretch">
-            <NavigationView.MenuItems>
-                <NavigationViewItem Content="Playback" />
-                <NavigationViewItem Content="Recording" />
-                <NavigationViewItem Content="About" />
-            </NavigationView.MenuItems>
-        </NavigationView>
-    </Grid>
+    <local:DesktopWindow.SystemBackdrop>
+        <MicaBackdrop />
+    </local:DesktopWindow.SystemBackdrop>
+    <NavigationView x:Name="NavView"
+                    PaneDisplayMode="Top"
+                    IsBackButtonVisible="Collapsed"
+                    SelectionChanged="NavView_SelectionChanged">
+        <NavigationView.MenuItems>
+            <NavigationViewItem Icon="Volume" Content="Playback" />
+            <NavigationViewItem Icon="Microphone" Content="Recording" />
+            <NavigationViewItem Content="About">
+                <NavigationViewItem.Icon>
+                    <FontIcon Glyph="&#xE946;" />
+                </NavigationViewItem.Icon>
+            </NavigationViewItem>
+        </NavigationView.MenuItems>
+    </NavigationView>
 </local:DesktopWindow>
