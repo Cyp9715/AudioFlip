@@ -39,6 +39,7 @@ public sealed partial class AudioPage : Page, IDisposable
 
         pageScope = null;
         Loaded -= AudioPage_Loaded;
+        Bindings?.StopTracking();
         scope.Dispose();
     }
 

@@ -39,6 +39,40 @@ public sealed class CliTests
     }
 
     [Fact]
+    public void CopiedEndpointTakesPriorityOverAnIdenticalLiteralName()
+    {
+        AudioDevice[] devices = [new("A", "Mic / id:Desk"), new("Desk", "Renamed")];
+        Assert.Equal("Desk", CLI.GetDeviceId("Mic / id:Desk", devices));
+    }
+
+    [Theory]
+    [InlineData("Mic / id:Desk")]
+    [InlineData("Mic / id:Left")]
+    [InlineData("Mic / id:")]
+    public async Task EndpointMarkerInsideNameWorksForPlainAndCopiedCommands(string name)
+    {
+        var s = new TestServices();
+        var mic = new AudioDevice("A", name);
+        s.Audio.Devices = [new("B", "Mic"), mic];
+        var cli = new CLI(s.Audio, s.Storage, new NoNotificationService());
+        await cli.RunAsync([name, "-recording"]);
+        Assert.Equal("A", s.Audio.Defaults[AudioDeviceRoleType.Default]);
+        s.Audio.Defaults.Clear();
+        await cli.RunAsync(CLI.BuildCommandArgs(AudioDeviceClass.Capture, [mic]));
+        Assert.Equal("A", s.Audio.Defaults[AudioDeviceRoleType.Default]);
+    }
+
+    [Fact]
+    public async Task AmbiguousLiteralNamesNeverFallBackToTheShorterName()
+    {
+        var s = new TestServices();
+        s.Audio.Devices = [new("A", "Mic / id:Desk"), new("B", "Mic"), new("C", "Mic / id:Desk")];
+        var cli = new CLI(s.Audio, s.Storage, new NoNotificationService());
+        await Assert.ThrowsAsync<CLIException>(() => cli.RunAsync(["Mic / id:Desk", "-recording"]));
+        Assert.Empty(s.Audio.Changes);
+    }
+
+    [Fact]
     public void CopiedEndpointSurvivesRenamesAndRejectsUnrelatedLegacyHashMatches()
     {
         var original = new AudioDevice("A0", "Headset");

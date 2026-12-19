@@ -11,7 +11,7 @@ public sealed partial class AudioDeviceViewModel
 {
     [Property] private string _id;
     [Property] private string _fullName;
-    [Property] private DeviceThumbnail _img;
+    [Property] private DeviceThumbnail? _img;
     [Property] private bool _isDefault;
     [Property] private bool _isDefaultCommunication;
     [Property] private bool _isEnabled;
@@ -44,6 +44,14 @@ public sealed partial class AudioDeviceViewModel
             IsDefault = audioManager.IsDefault(deviceInfo.Id, deviceClass, AudioDeviceRoleType.Default),
             IsDefaultCommunication = audioManager.IsDefault(deviceInfo.Id, deviceClass, AudioDeviceRoleType.Communications),
         };
+    }
+
+    public void ReleaseThumbnail()
+    {
+        // WinUI can still realize an outgoing list item during a page transition.
+        var thumbnail = Img;
+        Img = null;
+        thumbnail?.Dispose();
     }
 
     public void Update(AudioDeviceChanges changes)

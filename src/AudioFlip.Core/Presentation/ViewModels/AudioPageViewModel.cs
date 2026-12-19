@@ -109,7 +109,7 @@ public sealed partial class AudioPageViewModel : IDisposable
         _audioDeviceWatcher.Stop();
         _selectedDevices = new List<object>();
         foreach (var device in Devices)
-            device.Img?.Dispose();
+            device.ReleaseThumbnail();
     }
 
     public void SaveSelectedCommand()
@@ -505,7 +505,7 @@ public sealed partial class AudioPageViewModel : IDisposable
     private void OnEvent(AudioDeviceRemoved deviceRemoved)
     {
         foreach (var device in Devices.Where(x => x.Id == deviceRemoved.Id))
-            device.Img?.Dispose();
+            device.ReleaseThumbnail();
         Devices.Remove(x => x.Id == deviceRemoved.Id);
     }
 

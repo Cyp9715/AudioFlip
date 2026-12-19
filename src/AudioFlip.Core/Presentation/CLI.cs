@@ -72,11 +72,22 @@ public sealed class CLI
         string reference;
         if (separator > 0 && devicePart.AsSpan(separator).StartsWith(EndpointMarker, StringComparison.Ordinal))
         {
-            name = devicePart[..separator];
             var endpoint = devicePart[(separator + EndpointMarker.Length)..];
-            if (string.IsNullOrWhiteSpace(endpoint))
-                throw new CLIException("Missing device ID. Please regenerate your command.");
-            reference = DeviceReference.Encode(endpoint, name);
+
+            // A surviving ID still wins. Otherwise prefer the entire literal name
+            // over its prefix, even if duplicate names make it ambiguous.
+            if (deviceList.Any(x => x.Name == devicePart) && !deviceList.Any(x => x.Id == endpoint))
+            {
+                name = devicePart;
+                reference = DeviceReference.EncodeName(name, 0);
+            }
+            else
+            {
+                if (string.IsNullOrWhiteSpace(endpoint))
+                    throw new CLIException("Missing device ID. Please regenerate your command.");
+                name = devicePart[..separator];
+                reference = DeviceReference.Encode(endpoint, name);
+            }
         }
         else
         {

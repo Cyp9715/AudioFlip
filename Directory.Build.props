@@ -3,6 +3,8 @@
     <SolutionDir>$(MSBuildThisFileDirectory)</SolutionDir>
     <BaseIntermediateOutputPath>$(SolutionDir)obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
     <OutputPath>$(SolutionDir)bin\$(MSBuildProjectName)\$(Configuration)\</OutputPath>
+    <!-- Store bundles build each architecture with its own AppxManifest.xml. -->
+    <OutputPath Condition="'$(MSBuildProjectExtension)' == '.wapproj'">$(OutputPath)$(Platform)\</OutputPath>
     <DefaultItemExcludes>$(DefaultItemExcludes);$(MSBuildProjectDirectory)\obj\**;$(MSBuildProjectDirectory)\bin\**</DefaultItemExcludes>
     <LangVersion>latest</LangVersion>
     <Platforms>x64;x86;arm64</Platforms>
@@ -20,7 +22,7 @@
     <Copyright>(c) 2021 Jose Torres. (c) 2024-2026 Cyp.</Copyright>
     <Authors>Jose Torres; Cyp</Authors>
     <Description>AudioFlip is a Windows app that makes it easy to quickly switch your default audio device.</Description>
-    <Version>1.2.3</Version>
+    <Version>1.2.4</Version>
   </PropertyGroup>
 
 </Project>
