@@ -8,7 +8,7 @@ public sealed record AudioSwitcherState
 {
     public static string ForkedRepository { get; } = "https://github.com/Cyp9715/AudioFlip";
     public static string Title { get; } = "AudioFlip";
-    public static string Version { get; } = "1.3.0";
+    public static string Version { get; } = "1.3.1";
 
     // Missing lists must trigger recovery instead of silently loading as empty.
     [JsonRequired]
